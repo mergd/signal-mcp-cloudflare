@@ -1,0 +1,33 @@
+{
+  "name": "signal-mcp-cloudflare",
+  "version": "1.0.0",
+  "description": "Self-hosted remote Signal MCP server on Cloudflare Workers + Containers (signal-cli)",
+  "scripts": {
+    "typecheck": "wrangler types && tsc --noEmit",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mergd/signal-mcp-cloudflare.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/mergd/signal-mcp-cloudflare/issues"
+  },
+  "homepage": "https://github.com/mergd/signal-mcp-cloudflare#readme",
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "^1.4.0",
+    "@modelcontextprotocol/server": "^2.4.0",
+    "agents": "^0.34.1",
+    "uqr": "^0.1.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "wrangler": "^4.169.1"
+  },
+  "type": "module"
+}
