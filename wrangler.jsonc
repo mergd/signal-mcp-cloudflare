@@ -1,0 +1,66 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "signal-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-30",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "upload_source_maps": true,
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1 },
+    "traces": { "enabled": true, "head_sampling_rate": 1 }
+  },
+  "limits": {
+    "cpu_ms": 60000
+  },
+  "secrets": {
+    "required": ["API_TOKEN", "STATE_ENCRYPTION_KEY"]
+  },
+  "vars": {
+    "PUBLIC_BASE_URL": "",
+    "SIGNAL_DEVICE_NAME": "signal-mcp",
+    "SYNC_INTERVAL_MINUTES": "30",
+    "CONTAINER_SLEEP_SECONDS": "60",
+    "CONTAINER_READY_TIMEOUT_MS": "90000"
+  },
+  "triggers": {
+    "crons": ["*/15 * * * *"]
+  },
+  "containers": [
+    {
+      "class_name": "SignalContainer",
+      "image": "./container/Dockerfile",
+      "image_build_context": "./container",
+      "instance_type": "basic",
+      "max_instances": 1,
+      "image_vars": {
+        "SIGNAL_CLI_VERSION": "0.14.10",
+        "SIGNAL_CLI_DIST": "native"
+      }
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "MCP_OBJECT", "class_name": "SignalMcp" },
+      { "name": "SIGNAL_CONTAINER", "class_name": "SignalContainer" }
+    ]
+  },
+  "exports": {
+    "SignalMcp": { "type": "durable-object", "storage": "sqlite" },
+    "SignalContainer": { "type": "durable-object", "storage": "sqlite" }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "signal-mcp",
+      "database_id": "00000000-0000-0000-0000-000000000001",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    { "binding": "STATE_BUCKET", "bucket_name": "signal-mcp-state" }
+  ],
+  "kv_namespaces": [
+    { "binding": "OAUTH_KV", "id": "00000000000000000000000000000001" }
+  ]
+}

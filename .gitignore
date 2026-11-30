@@ -1,0 +1,11 @@
+node_modules
+.wrangler
+.dev.vars
+dist
+coverage
+*.tsbuildinfo
+worker-configuration.d.ts
+.DS_Store
+container/__pycache__
+**/__pycache__
+*.pyc

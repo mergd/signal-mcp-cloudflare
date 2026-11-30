@@ -1,0 +1,2 @@
+API_TOKEN=replace-with-openssl-rand-base64-32
+STATE_ENCRYPTION_KEY=replace-with-openssl-rand-base64-32

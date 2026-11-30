@@ -1,0 +1,33 @@
+{
+  "name": "signal-mcp-cloudflare",
+  "version": "0.1.0",
+  "private": false,
+  "description": "Self-hosted remote Signal MCP server on Cloudflare Workers and Containers.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "types": "wrangler types",
+    "typecheck": "wrangler types && tsc --noEmit",
+    "test": "vitest run",
+    "test:python": "python3 -m py_compile container/entrypoint.py && python3 -m unittest container.test_entrypoint",
+    "check": "npm run typecheck && npm test && npm run test:python",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "^1.4.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "agents": "^0.34.1",
+    "uqr": "^0.1.3",
+    "zod": "^4.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0",
+    "wrangler": "^4.50.0"
+  }
+}
