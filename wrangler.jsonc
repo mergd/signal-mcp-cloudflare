@@ -18,7 +18,7 @@
   },
   // Set this to the exact origin clients use before deploying.
   "vars": {
-    "PUBLIC_BASE_URL": "https://signal-mcp.example.workers.dev",
+    "PUBLIC_BASE_URL": "https://signal-mcp.fldr.workers.dev",
     "DEVICE_NAME": "signal-mcp",
     "RECEIVE_INTERVAL_MINUTES": "30",
     "CONTAINER_IDLE_SECONDS": "90",
@@ -32,7 +32,8 @@
   },
   "kv_namespaces": [
     {
-      "binding": "OAUTH_KV"
+      "binding": "OAUTH_KV",
+      "id": "c3941db4e6bb43e7bfa0de3304158643"
     }
   ],
   "r2_buckets": [
