@@ -1,0 +1,2 @@
+MCP_AUTH_TOKEN=replace-with-a-long-random-string
+STATE_ENCRYPTION_KEY=replace-with-openssl-rand-base64-32

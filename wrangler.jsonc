@@ -1,0 +1,76 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "signal-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-30",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "upload_source_maps": true,
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    }
+  },
+  // Set this to the exact origin clients use before deploying.
+  "vars": {
+    "PUBLIC_BASE_URL": "https://signal-mcp.fldr.workers.dev",
+    "DEVICE_NAME": "signal-mcp",
+    "RECEIVE_INTERVAL_MINUTES": "30",
+    "CONTAINER_IDLE_SECONDS": "90",
+    "ALLOWED_ORIGINS": ""
+  },
+  "secrets": {
+    "required": ["MCP_AUTH_TOKEN", "STATE_ENCRYPTION_KEY"]
+  },
+  "triggers": {
+    "crons": ["*/15 * * * *"]
+  },
+  "kv_namespaces": [
+    {
+      "binding": "OAUTH_KV",
+      "id": "c3941db4e6bb43e7bfa0de3304158643"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "SIGNAL_STATE",
+      "bucket_name": "signal-mcp-state"
+    }
+  ],
+  // basic is 1 GiB. lite (256 MiB) is too small for signal-cli.
+  "containers": [
+    {
+      "name": "signal-cli",
+      "class_name": "SignalAccount",
+      "image": "./Dockerfile",
+      "instance_type": "basic",
+      "max_instances": 1,
+      "observability": {
+        "enabled": true,
+        "logs": {
+          "enabled": true
+        }
+      }
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "SIGNAL_ACCOUNT",
+        "class_name": "SignalAccount"
+      }
+    ]
+  },
+  "exports": {
+    "SignalAccount": {
+      "type": "durable-object",
+      "storage": "sqlite",
+      "container": "signal-cli"
+    }
+  }
+}

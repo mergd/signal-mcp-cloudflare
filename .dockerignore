@@ -1,0 +1,9 @@
+node_modules
+.wrangler
+.git
+dist
+.dev.vars
+worker-configuration.d.ts
+__pycache__
+*.pyc
+*.md
