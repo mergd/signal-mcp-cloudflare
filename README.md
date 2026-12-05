@@ -1,6 +1,6 @@
 # Signal & WhatsApp MCP
 
-A self-hosted remote [MCP](https://modelcontextprotocol.io) server for one Signal account and one WhatsApp account, deployed as a single Cloudflare Worker with one `/mcp` endpoint, one OAuth setup, and one access token.
+A self-hosted remote [MCP](https://modelcontextprotocol.io) server for Signal and WhatsApp, deployed as a single Cloudflare Worker with one `/mcp` endpoint. People sign in with an emailed magic link, link their own phones, and connect their MCP clients over OAuth. Each email gets its own Signal and WhatsApp Durable Objects, so accounts never share state.
 
 - **Signal** runs [signal-cli](https://github.com/AsamK/signal-cli) in a container that sleeps when idle, wakes for tool calls and a schedule, and stores its keys encrypted in R2.
 - **WhatsApp** runs [Baileys](https://github.com/WhiskeySockets/Baileys) inside a Durable Object: connect, drain, disconnect, hibernate. No container.
@@ -18,7 +18,7 @@ Read this before linking a phone you care about.
 - WhatsApp logs companion devices out when the phone stays offline for about 14 days. The phone has to come online on its own. This server cannot keep a device alive through that.
 - A companion that never checks in goes stale. The shipped schedule is every 30 minutes and will not go longer than 24 hours, because the device should reconnect at least once a day.
 - Traffic leaves from Cloudflare's network. WhatsApp can flag datacenter addresses and TLS fingerprints. This Worker cannot choose a residential IP or a browser TLS stack.
-- The QR code and the pairing code grant full access to the linked device. `/link` requires the same access token as the MCP endpoint. The MCP tools never receive the QR string.
+- The QR code and the pairing code grant full access to the linked device. `/link` requires a signed-in session, and each session only sees its own account. The MCP tools never receive the QR string.
 - signal-cli is an unofficial client too. Using a linked device this way sits in a gray area of Signal's terms.
 
 ## Architecture
@@ -118,7 +118,7 @@ You need a Cloudflare account on the Workers Paid plan, Node 20 or newer, and Do
    openssl rand -base64 32
    ```
 
-   Put a long random string in `MCP_AUTH_TOKEN` as well.
+   Put a long random string in `MCP_AUTH_TOKEN` as well. It is an owner-only bearer token for clients that cannot do OAuth.
 
    ```sh
    npx wrangler secret put MCP_AUTH_TOKEN
@@ -133,6 +133,9 @@ You need a Cloudflare account on the Workers Paid plan, Node 20 or newer, and Do
    - `SESSION_MODE` for WhatsApp, `on_demand` or `always_on`
    - `HISTORY_MESSAGE_CAP` and `HISTORY_DAYS` for WhatsApp history sync
    - `ALLOWED_ORIGINS`, extra browser hostnames, comma-separated
+   - `OWNER_EMAIL`, the email that maps to the original single-user state (`primary`) and to `MCP_AUTH_TOKEN`
+   - `ALLOWED_EMAILS`, who else may sign in: addresses, `@domain.com`, or `*` for anyone. Empty means only the owner.
+   - `EMAIL_FROM`, the magic-link sender. Its domain must be onboarded to Cloudflare Email Service, and the `send_email` binding's `allowed_sender_addresses` must match it.
 
 6. Deploy.
 
@@ -140,7 +143,7 @@ You need a Cloudflare account on the Workers Paid plan, Node 20 or newer, and Do
    npx wrangler deploy
    ```
 
-7. Open `https://<your-host>/link` and enter `MCP_AUTH_TOKEN`. The page shows both services and their link state. Link one or both:
+7. Open `https://<your-host>/link`, enter your email, and open the link that arrives. Sign-in links work once and expire after 15 minutes. Sessions last 30 days. The page shows both services and their link state. Link one or both:
 
    - **Signal**: `/link/signal`. On the phone: Signal, Settings, Linked devices, then scan the code. Leave the page open. It polls until the device is linked, which also keeps the container awake for the QR session. The code expires quickly. If a scan fails, start again.
    - **WhatsApp**: `/link/whatsapp`. On the phone: WhatsApp, Settings, Linked devices, Link a device, then scan the code. Leave the page open until it says linked. Closing it for more than about 90 seconds drops the QR. To pair without a camera, type the phone number with country code before starting. The page then shows a pairing code. On the phone, choose Link with phone number.
@@ -152,7 +155,7 @@ The Signal container's instance type is `basic` (1 GiB). `lite` (256 MiB) will r
 - Existing Signal deployments keep the same Worker name, Durable Object, R2 bucket, and KV namespace. Linked state carries over.
 - The standalone WhatsApp Worker kept its keys in its own Durable Object, so this Worker cannot read them. Link WhatsApp again here, then remove the old device on the phone and delete the old Worker.
 - Tool names now carry a `signal_` or `whatsapp_` prefix. Clients pick that up the next time they list tools.
-- The browser session cookie is now `mcp_session`, so you sign in to `/link` once more.
+- `/link` and OAuth consent use magic-link sign-in instead of the token. Sign in with `OWNER_EMAIL` to keep the existing linked state. Existing OAuth grants keep working and map to the owner.
 
 ## Add it to a client
 
@@ -173,7 +176,7 @@ Cursor can send the bearer token directly. In `~/.cursor/mcp.json`:
 }
 ```
 
-Claude and ChatGPT custom connectors that speak remote MCP over Streamable HTTP and OAuth only need the URL. Dynamic client registration is open. The consent page asks for `MCP_AUTH_TOKEN` before it approves anything, shows the app name and where the redirect goes, and warns when that redirect is a local app. A connector that only asks for `mcp:read` cannot send on either service.
+Claude and ChatGPT custom connectors that speak remote MCP over Streamable HTTP and OAuth only need the URL. Dynamic client registration is open. The consent page requires a signed-in session, approves access to that person's accounts only, shows the app name and where the redirect goes, and warns when that redirect is a local app. A connector that only asks for `mcp:read` cannot send on either service.
 
 OAuth needs HTTPS. `http://localhost` is accepted for `wrangler dev`. Private-use redirect URIs are allowed so native apps such as Cursor can complete OAuth too.
 
@@ -232,16 +235,19 @@ A cold start can take around a minute. Raise the MCP client's tool timeout if se
 - Native cold start is still several seconds, and the Signal sync on top of it is the slow part. A JVM build is slower and hungrier. If the native binary fails to start, switch the Dockerfile to `signal-cli-<version>.tar.gz` on a JDK 21 base and expect to need `standard-1`. See [COSTS.md](COSTS.md).
 - If the container is killed after Signal accepts a send and before R2 has the new snapshot, the ratchet can diverge. Sending stays blocked until you acknowledge that risk or reset and link again. Reusing keys after a reverted send is the serious case.
 - The supervisor keeps at most 5,000 unacknowledged events in memory. A huge backlog can leave gaps in the archive even though the snapshot still advances. Run `signal_receive_now` again after a long offline period.
-- One account, text only, no calls, no stories, no attachments.
+- One Signal and one WhatsApp account per email. Text only, no calls, no stories, no attachments.
+- Every signed-in Signal account gets its own container. `max_instances` is 10, so at most 10 Signal containers can be awake at once.
 - The archive lives in Durable Object SQLite, not D1, so it commits with the generation counter. D1 would not be cheaper at this volume. The comparison is in [COSTS.md](COSTS.md).
 - WhatsApp: Text only. No calls, status posts, media upload, or media download. Thumbnails are not stored. Group descriptions are not fetched. The isolate is the standard 128 MB Durable Object, and the CPU limit for an invocation is raised to 5 minutes in `wrangler.jsonc` so the first history decrypt can finish. Baileys 6.7.24 is pinned on purpose. See [SHIMS.md](SHIMS.md).
 
 ## Security
 
-- `MCP_AUTH_TOKEN` is full access to read and send as the owner. Treat it like both messaging accounts.
+- `MCP_AUTH_TOKEN` is full access to read and send as the owner. Treat it like both messaging accounts. Other users never need it.
+- Accounts are isolated by Durable Object name: `primary` for `OWNER_EMAIL`, otherwise `u-` plus a hash of the email. Tools, link pages, and OAuth grants only reach the signed-in account.
+- The sign-in form answers the same way for allowed and refused emails, and sends at most one link per email per minute. Only a hash of the link token is stored, and opening the link asks for a click so mail scanners cannot use it.
+- Session cookies are HMAC-signed with a key derived from `STATE_ENCRYPTION_KEY`. Sign out clears the cookie but does not revoke it. Rotating `STATE_ENCRYPTION_KEY` would revoke every session and also every linked key, so do not do that to log people out.
 - `STATE_ENCRYPTION_KEY` encrypts both services' keys at rest. The container has the plaintext keys in memory while it is awake. R2 holds ciphertext.
-- This is one user. There is no isolation between callers who know the token.
-- OAuth clients can register themselves. Approval still requires the token, and the consent page escapes client-supplied names and URLs.
+- OAuth clients can register themselves. Approval still requires a signed-in session, and the consent page escapes client-supplied names and URLs.
 - Bearer comparison hashes both values and compares the digests in constant time. A missing token fails closed.
 - The server does not log message bodies, the link URI, the token, or the encryption key. signal-cli's own diagnostics can still land in container logs.
 - View-once message bodies are not stored. Disappearing messages are stored until `expires_at`, then the body is cleared on the next read, search, list, or receive. A chat preview can show expired text until that happens.
@@ -262,7 +268,7 @@ npx wrangler dev
 
 `wrangler dev` needs Docker so it can build the Signal container. Do not commit `.dev.vars`.
 
-GitHub Actions (`.github/workflows/deploy.yml`) typechecks and dry-runs every pull request, and runs `wrangler deploy` on every push to `main`, then checks `/health`. It needs the repository secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts, KV, R2 read, and Containers) and `CLOUDFLARE_ACCOUNT_ID`. The Worker secrets `MCP_AUTH_TOKEN` and `STATE_ENCRYPTION_KEY` stay on Cloudflare and are not touched by deploys.
+GitHub Actions (`.github/workflows/deploy.yml`) typechecks and dry-runs every pull request, and runs `wrangler deploy` on every push to `main`, then checks `/health`. It needs the repository secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts, KV, R2 read, Containers, and Email Sending read) and `CLOUDFLARE_ACCOUNT_ID`. The Worker secrets `MCP_AUTH_TOKEN` and `STATE_ENCRYPTION_KEY` stay on Cloudflare and are not touched by deploys.
 
 `npm run typecheck` generates `worker-configuration.d.ts` and runs `tsc --noEmit`. That file is gitignored. Bindings are not hand-written.
 

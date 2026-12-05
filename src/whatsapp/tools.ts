@@ -1,12 +1,13 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { ACCOUNT_NAME, publicOrigin } from "../config";
+import { accountFromProps } from "../auth";
+import { publicOrigin } from "../config";
 import { WhatsAppFailure } from "../errors";
 import { requireScope, run } from "../mcp-util";
 import { UNTRUSTED_MESSAGE_NOTICE } from "./types";
 
 export function registerWhatsappTools(server: McpServer, env: Env, props: Record<string, unknown>): void {
-  const account = () => env.WHATSAPP_ACCOUNT.getByName(ACCOUNT_NAME);
+  const account = () => env.WHATSAPP_ACCOUNT.getByName(accountFromProps(props));
   const read = { readOnlyHint: true, openWorldHint: false, idempotentHint: true };
   const write = { readOnlyHint: false, destructiveHint: false, openWorldHint: true };
 

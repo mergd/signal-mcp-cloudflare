@@ -1,4 +1,5 @@
-export const ACCOUNT_NAME = "primary";
+export const OWNER_ACCOUNT = "primary";
+export const ACCOUNT_PREFIX = "mcp-account:";
 export const SEND_LIMIT = 20;
 export const SEND_WINDOW_MS = 10 * 60 * 1000;
 export const MESSAGE_STORE_CHARS = 16_000;

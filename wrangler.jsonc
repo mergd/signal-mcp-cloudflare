@@ -29,8 +29,19 @@
     "SESSION_MODE": "on_demand",
     "HISTORY_MESSAGE_CAP": "2000",
     "HISTORY_DAYS": "30",
-    "ALLOWED_ORIGINS": ""
+    "ALLOWED_ORIGINS": "",
+    // Magic-link sign-in. OWNER_EMAIL keeps the original single-user state.
+    // ALLOWED_EMAILS takes addresses, "@domain.com", or "*" for anyone.
+    "OWNER_EMAIL": "william.y.xuan@gmail.com",
+    "ALLOWED_EMAILS": "",
+    "EMAIL_FROM": "signal-mcp@mail.fldr.zip"
   },
+  "send_email": [
+    {
+      "name": "EMAIL",
+      "allowed_sender_addresses": ["signal-mcp@mail.fldr.zip"]
+    }
+  ],
   "secrets": {
     "required": ["MCP_AUTH_TOKEN", "STATE_ENCRYPTION_KEY"]
   },
@@ -56,7 +67,7 @@
       "class_name": "SignalAccount",
       "image": "./Dockerfile",
       "instance_type": "basic",
-      "max_instances": 1,
+      "max_instances": 10,
       "observability": {
         "enabled": true,
         "logs": {

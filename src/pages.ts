@@ -30,7 +30,7 @@ export function renderHome(origin: string): string {
     "Signal & WhatsApp MCP",
     `
     <h1>Signal &amp; WhatsApp MCP</h1>
-    <p class="muted">A private remote MCP server for one linked Signal device and one linked WhatsApp device. It sleeps between use and wakes on a schedule to keep both connections alive.</p>
+    <p class="muted">A remote MCP server for your Signal and WhatsApp. Sign in with your email, link either app as a companion device, then connect Claude, ChatGPT, or Cursor. It sleeps between use and wakes on a schedule to keep both connections alive.</p>
     <div class="card">
       <h2>Connect</h2>
       <p>MCP endpoint</p>
@@ -39,11 +39,11 @@ export function renderHome(origin: string): string {
     </div>
     <div class="card">
       <h2>Signal</h2>
-      <p><a href="/link/signal">Link this server from Signal</a></p>
+      <p><a href="/link/signal">Link your Signal account</a></p>
     </div>
     <div class="card">
       <h2>WhatsApp</h2>
-      <p><a href="/link/whatsapp">Link this server from WhatsApp</a></p>
+      <p><a href="/link/whatsapp">Link your WhatsApp account</a></p>
     </div>
     `,
   );
@@ -52,6 +52,7 @@ export function renderHome(origin: string): string {
 export function renderLinkHub(
   signal: SignalLinkStatus | null,
   whatsapp: WhatsAppLinkStatus | null,
+  email: string,
 ): string {
   const signalState = signal
     ? signal.linked
@@ -71,7 +72,7 @@ export function renderLinkHub(
     "Link a service",
     `
     <h1>Link a service</h1>
-    <p class="muted">Each service links separately. Linking one does not touch the other.</p>
+    <p class="muted">Signed in as ${escapeHtml(email)}. Each service links separately. Linking one does not touch the other.</p>
     <div class="card">
       <h2>Signal</h2>
       <p class="muted">${signalState}</p>
@@ -82,21 +83,48 @@ export function renderLinkHub(
       <p class="muted">${whatsappState}</p>
       <p><a href="/link/whatsapp">Open the WhatsApp link page</a></p>
     </div>
+    <form method="post" action="/logout"><button class="secondary" type="submit">Sign out</button></form>
     `,
   );
 }
 
-export function renderLogin(error: string | null, action: string): string {
+export function renderLogin(error: string | null, next: string): string {
   return layout(
     "Sign in",
     `
     <h1>Sign in</h1>
-    <p class="muted">Enter the access token for this server. It is the same value as <span class="uri">MCP_AUTH_TOKEN</span>.</p>
-    <form class="card" method="post" action="${escapeHtml(action)}">
+    <p class="muted">Enter your email and we will send you a sign-in link. Your Signal and WhatsApp links belong to that email.</p>
+    <form class="card" method="post" action="/login">
       ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
-      <label for="token">Access token</label>
-      <input id="token" name="token" type="password" autocomplete="current-password" required>
-      <div class="row"><button type="submit">Continue</button></div>
+      <input type="hidden" name="next" value="${escapeHtml(next)}">
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" autocomplete="email" required>
+      <div class="row"><button type="submit">Email me a link</button></div>
+    </form>
+    `,
+  );
+}
+
+export function renderCheckEmail(email: string): string {
+  return layout(
+    "Check your email",
+    `
+    <h1>Check your email</h1>
+    <p>If ${escapeHtml(email)} is allowed to sign in, a link is on its way. It works once and expires in 15 minutes.</p>
+    <p class="muted">You can close this tab. The link opens where you left off.</p>
+    `,
+  );
+}
+
+export function renderVerify(token: string): string {
+  return layout(
+    "Finish signing in",
+    `
+    <h1>Finish signing in</h1>
+    <form class="card" method="post" action="/login/verify">
+      <input type="hidden" name="token" value="${escapeHtml(token)}">
+      <p class="muted">This extra step stops email scanners from using your link.</p>
+      <div class="row"><button type="submit">Sign in</button></div>
     </form>
     `,
   );
@@ -174,6 +202,7 @@ export interface ConsentView {
   redirectIsLoopback: boolean;
   scope: string[];
   handle: string;
+  email: string;
 }
 
 export function renderConsent(view: ConsentView, action: string): string {
@@ -186,6 +215,7 @@ export function renderConsent(view: ConsentView, action: string): string {
     <form class="card" method="post" action="${escapeHtml(action)}">
       <input type="hidden" name="stage" value="consent">
       <input type="hidden" name="handle" value="${escapeHtml(view.handle)}">
+      <p class="muted">Signed in as ${escapeHtml(view.email)}</p>
       <h2>${escapeHtml(view.clientName)}</h2>
       ${view.clientDomain ? `<p>Verified domain: ${escapeHtml(view.clientDomain)}</p>` : `<p class="muted">This name was supplied by the app and is not verified.</p>`}
       <p>Redirects to <strong>${escapeHtml(view.redirectHost)}</strong></p>
@@ -196,23 +226,6 @@ export function renderConsent(view: ConsentView, action: string): string {
         <button type="submit" name="decision" value="approve">Allow</button>
         <button class="secondary" type="submit" name="decision" value="deny">Deny</button>
       </div>
-    </form>
-    `,
-  );
-}
-
-export function renderAuthorizeLogin(error: string | null, action: string): string {
-  return layout(
-    "Confirm access",
-    `
-    <h1>Confirm access</h1>
-    <p class="muted">Enter this server's access token before choosing what the app can do.</p>
-    <form class="card" method="post" action="${escapeHtml(action)}">
-      <input type="hidden" name="stage" value="token">
-      ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
-      <label for="token">Access token</label>
-      <input id="token" name="token" type="password" autocomplete="current-password" required>
-      <div class="row"><button type="submit">Continue</button></div>
     </form>
     `,
   );
