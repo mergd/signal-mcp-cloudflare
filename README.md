@@ -262,6 +262,8 @@ npx wrangler dev
 
 `wrangler dev` needs Docker so it can build the Signal container. Do not commit `.dev.vars`.
 
+GitHub Actions (`.github/workflows/deploy.yml`) typechecks and dry-runs every pull request, and runs `wrangler deploy` on every push to `main`, then checks `/health`. It needs the repository secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts, KV, R2 read, and Containers) and `CLOUDFLARE_ACCOUNT_ID`. The Worker secrets `MCP_AUTH_TOKEN` and `STATE_ENCRYPTION_KEY` stay on Cloudflare and are not touched by deploys.
+
 `npm run typecheck` generates `worker-configuration.d.ts` and runs `tsc --noEmit`. That file is gitignored. Bindings are not hand-written.
 
 Baileys 6.7.24 is pinned on purpose, and Wrangler aliases `ws`, `pino`, and `child_process` to shims in `src/whatsapp/shims/`. See [SHIMS.md](SHIMS.md).
