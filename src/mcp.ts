@@ -33,7 +33,7 @@ export function handleMcp(
 export { readProps };
 
 function buildServer(env: Env, props: Record<string, unknown>): McpServer {
-  const server = new McpServer({ name: "signal-mcp", version: "1.1.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "signal-whatsapp-mcp", version: "1.1.0" }, { instructions: INSTRUCTIONS });
   registerSignalTools(server, env, props);
   registerWhatsappTools(server, env, props);
   return server;
