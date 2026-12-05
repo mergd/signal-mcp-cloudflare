@@ -1,5 +1,5 @@
-import { ACCOUNT_NAME } from "./config";
 import { safeError } from "./errors";
+import { registeredAccounts } from "./login";
 import { oauthProvider } from "./oauth";
 import { SignalAccount } from "./signal/signal-account";
 import { WhatsAppAccount } from "./whatsapp/whatsapp-account";
@@ -19,35 +19,40 @@ export default {
     }
   },
   scheduled(controller, env, ctx) {
-    const now = controller.scheduledTime;
-    const signal = env.SIGNAL_ACCOUNT.getByName(ACCOUNT_NAME);
-    const whatsapp = env.WHATSAPP_ACCOUNT.getByName(ACCOUNT_NAME);
-    ctx.waitUntil(
-      signal
+    ctx.waitUntil(receiveAll(env, controller.scheduledTime));
+  },
+} satisfies ExportedHandler<Env>;
+
+async function receiveAll(env: Env, now: number): Promise<void> {
+  let accounts: string[];
+  try {
+    accounts = await registeredAccounts(env);
+  } catch (error) {
+    console.log(JSON.stringify({ event: "cron_accounts_failed", message: safeError(error) }));
+    return;
+  }
+  await Promise.allSettled(
+    accounts.flatMap((account) => [
+      env.SIGNAL_ACCOUNT.getByName(account)
         .receiveIfDue(now)
         .then((result) => {
+          if (result.skipped && result.reason === "not_linked") return;
           console.log(
-            JSON.stringify({
-              event: "cron_receive",
-              service: "signal",
-              skipped: result.skipped,
-              reason: result.reason,
-              ingested: result.ingested,
-            }),
+            JSON.stringify({ event: "cron_receive", service: "signal", account, skipped: result.skipped, reason: result.reason, ingested: result.ingested }),
           );
         })
         .catch((error: unknown) => {
-          console.log(JSON.stringify({ event: "cron_receive_failed", service: "signal", message: safeError(error) }));
+          console.log(JSON.stringify({ event: "cron_receive_failed", service: "signal", account, message: safeError(error) }));
         }),
-    );
-    ctx.waitUntil(
-      whatsapp
+      env.WHATSAPP_ACCOUNT.getByName(account)
         .receiveIfDue(now)
         .then((result) => {
+          if (result.skipped && result.reason === "not_linked") return;
           console.log(
             JSON.stringify({
               event: "cron_receive",
               service: "whatsapp",
+              account,
               skipped: result.skipped,
               reason: result.reason,
               ingested: result.ingested,
@@ -56,8 +61,8 @@ export default {
           );
         })
         .catch((error: unknown) => {
-          console.log(JSON.stringify({ event: "cron_receive_failed", service: "whatsapp", message: safeError(error) }));
+          console.log(JSON.stringify({ event: "cron_receive_failed", service: "whatsapp", account, message: safeError(error) }));
         }),
-    );
-  },
-} satisfies ExportedHandler<Env>;
+    ]),
+  );
+}

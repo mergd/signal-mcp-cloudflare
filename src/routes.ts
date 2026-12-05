@@ -1,18 +1,17 @@
 import { AuthorizationError, CimdFetchError, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
-import { requestAuthorized, sessionCookie, tokenMatches } from "./auth";
-import { ACCOUNT_NAME, publicOrigin } from "./config";
+import { currentUser } from "./auth";
+import { publicOrigin } from "./config";
 import { safeError } from "./errors";
 import {
   htmlResponse,
-  renderAuthorizeLogin,
   renderConsent,
   renderHome,
   renderLinkHub,
-  renderLogin,
   renderMessage,
   renderSignalLinkPage,
   renderWhatsappLinkPage,
 } from "./pages";
+import { handleLogin, loginRedirect } from "./login";
 import { cleanPhone } from "./whatsapp/config";
 import type { LinkStatus as WhatsAppLinkStatus } from "./whatsapp/types";
 
@@ -22,31 +21,29 @@ export async function handleDefault(request: Request, env: Env): Promise<Respons
   if (request.method === "GET" && url.pathname === "/health") {
     return Response.json({ ok: true, services: ["signal", "whatsapp"] }, { headers: { "cache-control": "no-store" } });
   }
+  if (url.pathname === "/login" || url.pathname === "/login/verify" || url.pathname === "/logout") {
+    return handleLogin(request, env, url);
+  }
   if (url.pathname === "/authorize") return handleAuthorize(request, env);
-  if (url.pathname === "/link" || url.pathname.startsWith("/link/")) return handleLink(request, env, url.pathname);
+  if (url.pathname === "/link" || url.pathname.startsWith("/link/")) return handleLink(request, env, url);
   return htmlResponse(renderMessage("Not found", "That page does not exist."), 404);
 }
 
-async function handleLink(request: Request, env: Env, pathname: string): Promise<Response> {
-  if (request.method === "POST" && pathname === "/link/session") {
-    const form = await request.formData();
-    const token = form.get("token");
-    if (typeof token !== "string" || !(await tokenMatches(token, env.MCP_AUTH_TOKEN))) {
-      return htmlResponse(renderLogin("That access token was not recognized.", "/link/session"), 401);
-    }
-    const headers = new Headers({ location: "/link" });
-    headers.append("set-cookie", await sessionCookie(env.MCP_AUTH_TOKEN, new URL(request.url).protocol === "https:"));
-    return new Response(null, { status: 303, headers });
+async function handleLink(request: Request, env: Env, url: URL): Promise<Response> {
+  const pathname = url.pathname;
+  const user = await currentUser(request, env);
+  if (!user) {
+    if (request.method === "GET" && !pathname.endsWith("/status")) return loginRedirect(url);
+    return Response.json({ error: "Sign in first." }, { status: 401 });
   }
-  if (!(await requestAuthorized(request, env))) {
-    return htmlResponse(renderLogin(null, "/link/session"));
-  }
+  const signal = () => env.SIGNAL_ACCOUNT.getByName(user.account);
+  const whatsapp = () => env.WHATSAPP_ACCOUNT.getByName(user.account);
   if (request.method === "GET" && pathname === "/link") {
-    const [signal, whatsapp] = await Promise.all([
-      statusOrNull(() => env.SIGNAL_ACCOUNT.getByName(ACCOUNT_NAME).linkStatus()),
-      statusOrNull<WhatsAppLinkStatus>(() => env.WHATSAPP_ACCOUNT.getByName(ACCOUNT_NAME).linkStatus(true)),
+    const [signalStatus, whatsappStatus] = await Promise.all([
+      statusOrNull(() => signal().linkStatus()),
+      statusOrNull<WhatsAppLinkStatus>(() => whatsapp().linkStatus(true)),
     ]);
-    return htmlResponse(renderLinkHub(signal, whatsapp));
+    return htmlResponse(renderLinkHub(signalStatus, whatsappStatus, user.email));
   }
   const match = /^\/link\/(signal|whatsapp)(?:\/(start|status))?$/.exec(pathname);
   if (!match) return htmlResponse(renderMessage("Not found", "That page does not exist."), 404);
@@ -56,8 +53,8 @@ async function handleLink(request: Request, env: Env, pathname: string): Promise
     try {
       const status =
         service === "signal"
-          ? await env.SIGNAL_ACCOUNT.getByName(ACCOUNT_NAME).linkStatus()
-          : await env.WHATSAPP_ACCOUNT.getByName(ACCOUNT_NAME).linkStatus(true);
+          ? await signal().linkStatus()
+          : await whatsapp().linkStatus(true);
       return Response.json(status, { headers: { "cache-control": "no-store" } });
     } catch (error) {
       return Response.json({ error: safeError(error) }, { status: 500 });
@@ -66,11 +63,11 @@ async function handleLink(request: Request, env: Env, pathname: string): Promise
   if (request.method === "POST" && action === "start") {
     try {
       if (service === "signal") {
-        await env.SIGNAL_ACCOUNT.getByName(ACCOUNT_NAME).linkStart();
+        await signal().linkStart();
       } else {
         const form = await request.formData();
         const phone = form.get("phone");
-        await env.WHATSAPP_ACCOUNT.getByName(ACCOUNT_NAME).linkStart(cleanPhone(typeof phone === "string" ? phone : null));
+        await whatsapp().linkStart(cleanPhone(typeof phone === "string" ? phone : null));
       }
       return new Response(null, { status: 303, headers: { location: base } });
     } catch (error) {
@@ -80,10 +77,10 @@ async function handleLink(request: Request, env: Env, pathname: string): Promise
   if (request.method === "GET" && !action) {
     try {
       if (service === "signal") {
-        const status = await env.SIGNAL_ACCOUNT.getByName(ACCOUNT_NAME).linkStatus();
+        const status = await signal().linkStatus();
         return htmlResponse(renderSignalLinkPage(status, base));
       }
-      const status = await env.WHATSAPP_ACCOUNT.getByName(ACCOUNT_NAME).linkStatus(true);
+      const status = await whatsapp().linkStatus(true);
       return htmlResponse(renderWhatsappLinkPage(status, base));
     } catch (error) {
       return htmlResponse(renderMessage("Link status unavailable", safeError(error)), 500);
@@ -105,19 +102,8 @@ async function handleAuthorize(request: Request, env: Env): Promise<Response> {
   try {
     if (request.method === "POST") {
       const form = await request.formData();
-      const stage = form.get("stage");
-      if (stage === "token") {
-        const token = form.get("token");
-        if (typeof token !== "string" || !(await tokenMatches(token, env.MCP_AUTH_TOKEN))) {
-          return htmlResponse(renderAuthorizeLogin("That access token was not recognized.", action), 401);
-        }
-        const page = await consentResponse(request, env, action);
-        page.headers.append("set-cookie", await sessionCookie(env.MCP_AUTH_TOKEN, new URL(request.url).protocol === "https:"));
-        return page;
-      }
-      if (!(await requestAuthorized(request, env))) {
-        return htmlResponse(renderAuthorizeLogin("Sign in with the access token first.", action), 401);
-      }
+      const user = await currentUser(request, env);
+      if (!user) return loginRedirect(new URL(request.url));
       const handle = form.get("handle");
       if (typeof handle !== "string" || handle.length === 0) {
         return htmlResponse(renderMessage("Consent expired", "Start the connection again."), 400);
@@ -131,23 +117,24 @@ async function handleAuthorize(request: Request, env: Env): Promise<Response> {
       const scope = grantableScopes(approved.request.scope);
       const completed = await oauth.completeAuthorization({
         request: approved.request,
-        userId: "owner",
-        metadata: { source: "signal-and-whatsapp-mcp" },
+        userId: user.account,
+        metadata: { source: "signal-and-whatsapp-mcp", email: user.email },
         scope,
-        props: { userId: "owner", scope },
+        props: { userId: user.account, email: user.email, scope },
       });
       const headers = new Headers(approved.headers);
       headers.set("location", completed.redirectTo);
       return new Response(null, { status: 302, headers });
     }
-    if (!(await requestAuthorized(request, env))) return htmlResponse(renderAuthorizeLogin(null, action));
-    return await consentResponse(request, env, action);
+    const user = await currentUser(request, env);
+    if (!user) return loginRedirect(new URL(request.url));
+    return await consentResponse(request, env, action, user.email);
   } catch (error) {
     return htmlResponse(renderMessage("Authorization failed", oauthMessage(error)), 400);
   }
 }
 
-async function consentResponse(request: Request, env: Env, action: string): Promise<Response> {
+async function consentResponse(request: Request, env: Env, action: string, email: string): Promise<Response> {
   const oauth = oauthOf(env);
   const authRequest = await oauth.parseAuthRequest(request);
   const description = await oauth.describeConsent(authRequest);
@@ -160,6 +147,7 @@ async function consentResponse(request: Request, env: Env, action: string): Prom
       redirectIsLoopback: description.redirectIsLoopback,
       scope: description.scope,
       handle: consent.handle,
+      email,
     },
     action,
   );

@@ -1,6 +1,6 @@
 import { OAuthProvider } from "@cloudflare/workers-oauth-provider";
 import { tokenMatches } from "./auth";
-import { resourceUrl } from "./config";
+import { OWNER_ACCOUNT, resourceUrl } from "./config";
 import { handleMcp, readProps } from "./mcp";
 import { handleDefault } from "./routes";
 
@@ -34,10 +34,10 @@ export function oauthProvider(env: Env): OAuthProvider<Env> {
       resource_name: "Signal & WhatsApp MCP",
     },
     resolveExternalToken: async ({ token }) => {
-      if (!(await tokenMatches(token, env.MCP_AUTH_TOKEN))) return null;
+      if (!env.MCP_AUTH_TOKEN || !(await tokenMatches(token, env.MCP_AUTH_TOKEN))) return null;
       return {
         audience: resource,
-        props: { userId: "owner", scope: ["mcp:read", "mcp:write", "offline_access"] },
+        props: { userId: OWNER_ACCOUNT, scope: ["mcp:read", "mcp:write", "offline_access"] },
       };
     },
   });
