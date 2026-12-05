@@ -8,6 +8,7 @@ import {
   sessionCookie,
 } from "./auth";
 import { ACCOUNT_PREFIX, APP_NAME, OWNER_ACCOUNT, publicOrigin } from "./config";
+import { magicLinkEmail } from "./email";
 import { safeError } from "./errors";
 import { htmlResponse, renderCheckEmail, renderLogin, renderMessage, renderVerify } from "./pages";
 
@@ -89,13 +90,14 @@ async function sendMagicLink(email: string, next: string, env: Env): Promise<voi
   const token = randomToken();
   const pending: PendingLogin = { email, next };
   await env.OAUTH_KV.put(`${MAGIC_PREFIX}${await hashToken(token)}`, JSON.stringify(pending), { expirationTtl: LINK_TTL_SECONDS });
-  const link = `${publicOrigin(env)}/login/verify?token=${encodeURIComponent(token)}`;
+  const origin = publicOrigin(env);
+  const message = magicLinkEmail(`${origin}/login/verify?token=${encodeURIComponent(token)}`, email, origin);
   await env.EMAIL.send({
     to: email,
     from: { email: env.EMAIL_FROM, name: APP_NAME },
-    subject: `Sign in to ${APP_NAME}`,
-    text: `Open this link to sign in. It works once and expires in 15 minutes.\n\n${link}\n\nIf you did not ask for this, ignore this email.`,
-    html: `<p>Open this link to sign in. It works once and expires in 15 minutes.</p><p><a href="${link}">Sign in</a></p><p>If you did not ask for this, ignore this email.</p>`,
+    subject: message.subject,
+    text: message.text,
+    html: message.html,
   });
 }
 
