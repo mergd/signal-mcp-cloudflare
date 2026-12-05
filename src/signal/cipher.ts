@@ -1,4 +1,4 @@
-import { concat } from "./bytes";
+import { concat } from "../bytes";
 
 const HEADER_BYTES = 10;
 const CHUNK_BYTES = 64 * 1024;

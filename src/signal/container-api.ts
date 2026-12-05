@@ -1,6 +1,6 @@
-import { readBounded } from "./bytes";
+import { readBounded } from "../bytes";
 import { MAX_STATE_BYTES } from "./config";
-import { isRecord, stringOrNull } from "./records";
+import { isRecord, stringOrNull } from "../records";
 import type { LinkPhase } from "./types";
 
 const SUPERVISOR_PORT = 8080;

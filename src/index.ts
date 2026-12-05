@@ -1,9 +1,11 @@
 import { ACCOUNT_NAME } from "./config";
 import { safeError } from "./errors";
 import { oauthProvider } from "./oauth";
-import { SignalAccount } from "./signal-account";
+import { SignalAccount } from "./signal/signal-account";
+import { WhatsAppAccount } from "./whatsapp/whatsapp-account";
 
 export { SignalAccount };
+export { WhatsAppAccount };
 
 export default {
   async fetch(request, env, ctx) {
@@ -17,23 +19,45 @@ export default {
     }
   },
   scheduled(controller, env, ctx) {
-    const account = env.SIGNAL_ACCOUNT.getByName(ACCOUNT_NAME);
+    const now = controller.scheduledTime;
+    const signal = env.SIGNAL_ACCOUNT.getByName(ACCOUNT_NAME);
+    const whatsapp = env.WHATSAPP_ACCOUNT.getByName(ACCOUNT_NAME);
     ctx.waitUntil(
-      account.receiveIfDue(controller.scheduledTime).then(
-        (result) => {
+      signal
+        .receiveIfDue(now)
+        .then((result) => {
           console.log(
             JSON.stringify({
               event: "cron_receive",
+              service: "signal",
               skipped: result.skipped,
               reason: result.reason,
               ingested: result.ingested,
             }),
           );
-        },
-        (error: unknown) => {
-          console.log(JSON.stringify({ event: "cron_receive_failed", message: safeError(error) }));
-        },
-      ),
+        })
+        .catch((error: unknown) => {
+          console.log(JSON.stringify({ event: "cron_receive_failed", service: "signal", message: safeError(error) }));
+        }),
+    );
+    ctx.waitUntil(
+      whatsapp
+        .receiveIfDue(now)
+        .then((result) => {
+          console.log(
+            JSON.stringify({
+              event: "cron_receive",
+              service: "whatsapp",
+              skipped: result.skipped,
+              reason: result.reason,
+              ingested: result.ingested,
+              historyTruncated: result.historyTruncated,
+            }),
+          );
+        })
+        .catch((error: unknown) => {
+          console.log(JSON.stringify({ event: "cron_receive_failed", service: "whatsapp", message: safeError(error) }));
+        }),
     );
   },
 } satisfies ExportedHandler<Env>;

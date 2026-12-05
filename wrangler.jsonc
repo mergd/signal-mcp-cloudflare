@@ -2,9 +2,13 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "signal-mcp",
   "main": "src/index.ts",
-  "compatibility_date": "2026-11-30",
+  "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "upload_source_maps": true,
+  // Baileys crypto on a first history sync can exceed the 30s default.
+  "limits": {
+    "cpu_ms": 300000
+  },
   "observability": {
     "enabled": true,
     "logs": {
@@ -22,6 +26,9 @@
     "DEVICE_NAME": "signal-mcp",
     "RECEIVE_INTERVAL_MINUTES": "30",
     "CONTAINER_IDLE_SECONDS": "90",
+    "SESSION_MODE": "on_demand",
+    "HISTORY_MESSAGE_CAP": "2000",
+    "HISTORY_DAYS": "30",
     "ALLOWED_ORIGINS": ""
   },
   "secrets": {
@@ -63,6 +70,10 @@
       {
         "name": "SIGNAL_ACCOUNT",
         "class_name": "SignalAccount"
+      },
+      {
+        "name": "WHATSAPP_ACCOUNT",
+        "class_name": "WhatsAppAccount"
       }
     ]
   },
@@ -71,6 +82,16 @@
       "type": "durable-object",
       "storage": "sqlite",
       "container": "signal-cli"
+    },
+    "WhatsAppAccount": {
+      "type": "durable-object",
+      "storage": "sqlite"
     }
+  },
+  // Baileys imports the Node `ws` client. Workers have no Node TCP stack.
+  "alias": {
+    "ws": "./src/whatsapp/shims/ws.ts",
+    "pino": "./src/whatsapp/shims/pino.ts",
+    "child_process": "./src/whatsapp/shims/child_process.ts"
   }
 }

@@ -7,21 +7,23 @@ import {
   renderAuthorizeLogin,
   renderConsent,
   renderHome,
-  renderLinkPage,
+  renderLinkHub,
   renderLogin,
   renderMessage,
+  renderSignalLinkPage,
+  renderWhatsappLinkPage,
 } from "./pages";
+import { cleanPhone } from "./whatsapp/config";
+import type { LinkStatus as WhatsAppLinkStatus } from "./whatsapp/types";
 
 export async function handleDefault(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   if (request.method === "GET" && url.pathname === "/") return htmlResponse(renderHome(publicOrigin(env)));
   if (request.method === "GET" && url.pathname === "/health") {
-    return Response.json({ ok: true, service: "signal-mcp" }, { headers: { "cache-control": "no-store" } });
+    return Response.json({ ok: true, services: ["signal", "whatsapp"] }, { headers: { "cache-control": "no-store" } });
   }
   if (url.pathname === "/authorize") return handleAuthorize(request, env);
-  if (url.pathname === "/link" || url.pathname === "/link/start" || url.pathname === "/link/session" || url.pathname === "/link/status") {
-    return handleLink(request, env, url.pathname);
-  }
+  if (url.pathname === "/link" || url.pathname.startsWith("/link/")) return handleLink(request, env, url.pathname);
   return htmlResponse(renderMessage("Not found", "That page does not exist."), 404);
 }
 
@@ -39,30 +41,63 @@ async function handleLink(request: Request, env: Env, pathname: string): Promise
   if (!(await requestAuthorized(request, env))) {
     return htmlResponse(renderLogin(null, "/link/session"));
   }
-  const account = env.SIGNAL_ACCOUNT.getByName(ACCOUNT_NAME);
-  if (request.method === "GET" && pathname === "/link/status") {
+  if (request.method === "GET" && pathname === "/link") {
+    const [signal, whatsapp] = await Promise.all([
+      statusOrNull(() => env.SIGNAL_ACCOUNT.getByName(ACCOUNT_NAME).linkStatus()),
+      statusOrNull<WhatsAppLinkStatus>(() => env.WHATSAPP_ACCOUNT.getByName(ACCOUNT_NAME).linkStatus(true)),
+    ]);
+    return htmlResponse(renderLinkHub(signal, whatsapp));
+  }
+  const match = /^\/link\/(signal|whatsapp)(?:\/(start|status))?$/.exec(pathname);
+  if (!match) return htmlResponse(renderMessage("Not found", "That page does not exist."), 404);
+  const [, service, action] = match;
+  const base = `/link/${service}`;
+  if (request.method === "GET" && action === "status") {
     try {
-      return Response.json(await account.linkStatus(), { headers: { "cache-control": "no-store" } });
+      const status =
+        service === "signal"
+          ? await env.SIGNAL_ACCOUNT.getByName(ACCOUNT_NAME).linkStatus()
+          : await env.WHATSAPP_ACCOUNT.getByName(ACCOUNT_NAME).linkStatus(true);
+      return Response.json(status, { headers: { "cache-control": "no-store" } });
     } catch (error) {
       return Response.json({ error: safeError(error) }, { status: 500 });
     }
   }
-  if (request.method === "POST" && pathname === "/link/start") {
+  if (request.method === "POST" && action === "start") {
     try {
-      await account.linkStart();
-      return new Response(null, { status: 303, headers: { location: "/link" } });
+      if (service === "signal") {
+        await env.SIGNAL_ACCOUNT.getByName(ACCOUNT_NAME).linkStart();
+      } else {
+        const form = await request.formData();
+        const phone = form.get("phone");
+        await env.WHATSAPP_ACCOUNT.getByName(ACCOUNT_NAME).linkStart(cleanPhone(typeof phone === "string" ? phone : null));
+      }
+      return new Response(null, { status: 303, headers: { location: base } });
     } catch (error) {
       return htmlResponse(renderMessage("Linking failed", safeError(error)), 400);
     }
   }
-  if (request.method === "GET" && pathname === "/link") {
+  if (request.method === "GET" && !action) {
     try {
-      return htmlResponse(renderLinkPage(await account.linkStatus()));
+      if (service === "signal") {
+        const status = await env.SIGNAL_ACCOUNT.getByName(ACCOUNT_NAME).linkStatus();
+        return htmlResponse(renderSignalLinkPage(status, base));
+      }
+      const status = await env.WHATSAPP_ACCOUNT.getByName(ACCOUNT_NAME).linkStatus(true);
+      return htmlResponse(renderWhatsappLinkPage(status, base));
     } catch (error) {
       return htmlResponse(renderMessage("Link status unavailable", safeError(error)), 500);
     }
   }
   return htmlResponse(renderMessage("Not found", "That page does not exist."), 404);
+}
+
+async function statusOrNull<T>(read: () => Promise<T>): Promise<T | null> {
+  try {
+    return await read();
+  } catch {
+    return null;
+  }
 }
 
 async function handleAuthorize(request: Request, env: Env): Promise<Response> {
@@ -97,7 +132,7 @@ async function handleAuthorize(request: Request, env: Env): Promise<Response> {
       const completed = await oauth.completeAuthorization({
         request: approved.request,
         userId: "owner",
-        metadata: { source: "signal-mcp" },
+        metadata: { source: "signal-and-whatsapp-mcp" },
         scope,
         props: { userId: "owner", scope },
       });

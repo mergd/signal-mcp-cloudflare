@@ -18,7 +18,7 @@ export async function requestAuthorized(request: Request, env: Env): Promise<boo
   if (header?.startsWith("Bearer ")) {
     if (await tokenMatches(header.slice("Bearer ".length).trim(), env.MCP_AUTH_TOKEN)) return true;
   }
-  const cookie = readCookie(request.headers.get("Cookie"), "signal_session");
+  const cookie = readCookie(request.headers.get("Cookie"), "mcp_session");
   if (!cookie) return false;
   return sessionValid(cookie, env.MCP_AUTH_TOKEN, Math.floor(Date.now() / 1000));
 }
@@ -28,7 +28,7 @@ export async function sessionCookie(token: string, secure: boolean): Promise<str
   const signature = await signSession(token, exp);
   const value = `${exp}.${base64Url(signature)}`;
   const secureFlag = secure ? "; Secure" : "";
-  return `signal_session=${encodeURIComponent(value)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_SECONDS}${secureFlag}`;
+  return `mcp_session=${encodeURIComponent(value)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_SECONDS}${secureFlag}`;
 }
 
 async function sessionValid(cookie: string, token: string, nowSec: number): Promise<boolean> {
@@ -67,7 +67,7 @@ function base64Url(bytes: Uint8Array): string {
 
 function base64UrlDecode(value: string): Uint8Array | null {
   try {
-    const padded = value.replaceAll("-", "+").replaceAll("/", "/");
+    const padded = value.replaceAll("-", "+").replaceAll("_", "/");
     const pad = padded.length % 4 === 0 ? "" : "=".repeat(4 - (padded.length % 4));
     const binary = atob(padded + pad);
     const bytes = new Uint8Array(binary.length);

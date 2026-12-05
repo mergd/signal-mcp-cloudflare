@@ -1,5 +1,5 @@
 import { MESSAGE_STORE_CHARS } from "./config";
-import { firstString, isRecord, stringOrNull } from "./records";
+import { firstString, isRecord, stringOrNull } from "../records";
 
 export type ConversationKind = "direct" | "group";
 

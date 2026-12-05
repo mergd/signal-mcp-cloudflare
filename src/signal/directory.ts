@@ -1,4 +1,4 @@
-import { isRecord, stringOrNull } from "./records";
+import { isRecord, stringOrNull } from "../records";
 
 export interface ContactRow {
   recipient: string;
