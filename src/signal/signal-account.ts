@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { readBounded, sha256Hex } from "./bytes";
+import { readBounded, sha256Hex } from "../bytes";
 import { decryptState, encryptState, importStateKey } from "./cipher";
 import {
   ALARM_DELAY_MS,
@@ -18,7 +18,7 @@ import { getContainer } from "./container";
 import { ContainerClient } from "./container-api";
 import type { ContainerHealth } from "./container-api";
 import { contactsFromRpc, groupsFromRpc, type ContactRow, type GroupRow } from "./directory";
-import { safeError, SignalFailure } from "./errors";
+import { safeError, SignalFailure } from "../errors";
 import { groupReceipts, interpretEnvelope, likePattern, toFtsQuery, type IncomingMessage } from "./normalize";
 import { CHATS_SQL, migrate } from "./schema";
 import type {

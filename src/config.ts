@@ -1,9 +1,6 @@
 export const ACCOUNT_NAME = "primary";
-export const LINK_IDLE_MS = 10 * 60 * 1000;
-export const MAX_STATE_BYTES = 64 * 1024 * 1024;
 export const SEND_LIMIT = 20;
 export const SEND_WINDOW_MS = 10 * 60 * 1000;
-export const ALARM_DELAY_MS = 60_000;
 export const MESSAGE_STORE_CHARS = 16_000;
 export const MESSAGE_RETURN_CHARS = 2_000;
 export const PREVIEW_CHARS = 180;
@@ -32,17 +29,9 @@ export function resourceUrl(env: Env): string {
   return `${publicOrigin(env)}/mcp`;
 }
 
-export function deviceName(env: Env): string {
-  const cleaned = env.DEVICE_NAME.replace(/[^\w .-]/g, "").trim().slice(0, 40);
-  return cleaned.length > 0 ? cleaned : "signal-mcp";
-}
-
-export function receiveIntervalMs(env: Env): number {
-  return clampInt(env.RECEIVE_INTERVAL_MINUTES, 15, 60, 30) * 60 * 1000;
-}
-
-export function containerIdleMs(env: Env): number {
-  return clampInt(env.CONTAINER_IDLE_SECONDS, 10, 30 * 60, 90) * 1000;
+export function cleanDeviceName(raw: string): string | null {
+  const cleaned = raw.replace(/[^\w .-]/g, "").trim().slice(0, 40);
+  return cleaned.length > 0 ? cleaned : null;
 }
 
 export function shouldReceive(lastReceiveAt: number | null, now: number, intervalMs: number): boolean {
@@ -72,7 +61,7 @@ export function allowedOriginHostnames(env: Env): string[] {
   ]);
 }
 
-function clampInt(raw: string, min: number, max: number, fallback: number): number {
+export function clampInt(raw: string, min: number, max: number, fallback: number): number {
   const parsed = Number(raw);
   if (!Number.isInteger(parsed)) return fallback;
   return Math.min(max, Math.max(min, parsed));

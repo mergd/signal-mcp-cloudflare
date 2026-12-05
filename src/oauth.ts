@@ -31,7 +31,7 @@ export function oauthProvider(env: Env): OAuthProvider<Env> {
     clientIdMetadataDocumentEnabled: true,
     resourceMetadata: {
       resource,
-      resource_name: "Signal MCP",
+      resource_name: "Signal & WhatsApp MCP",
     },
     resolveExternalToken: async ({ token }) => {
       if (!(await tokenMatches(token, env.MCP_AUTH_TOKEN))) return null;

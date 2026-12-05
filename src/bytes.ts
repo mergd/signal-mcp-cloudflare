@@ -45,3 +45,9 @@ export function timingSafeEqual(left: Uint8Array, right: Uint8Array): boolean {
   }
   return diff === 0;
 }
+
+export function copyBytes(bytes: Uint8Array): Uint8Array {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy;
+}

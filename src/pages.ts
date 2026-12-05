@@ -1,5 +1,6 @@
 import { renderSVG } from "uqr";
-import type { LinkStatus } from "./types";
+import type { LinkStatus as SignalLinkStatus } from "./signal/types";
+import type { LinkStatus as WhatsAppLinkStatus } from "./whatsapp/types";
 
 const CSS = `
 :root { color-scheme: light; --paper: #f3efe4; --ink: #1c1915; --muted: #5e584e; --line: #e2d8c6; --card: #fffdf8; --accent: #9a3412; }
@@ -19,21 +20,67 @@ button { font: inherit; background: var(--ink); color: var(--paper); border: 0; 
 button.secondary { background: transparent; color: var(--ink); border: 1px solid var(--line); }
 .error { color: var(--accent); }
 code, .uri { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.86rem; word-break: break-all; }
-.qr { width: min(100%, 280px); height: auto; background: white; border-radius: 12px; }
+.code { display: block; font-size: 2rem; letter-spacing: 0.28em; margin: 0.4rem 0 0.2rem; font-family: "IBM Plex Mono", ui-monospace, monospace; }
+.qr { width: min(100%, 280px); height: auto; background: white; border-radius: 12px; margin-top: 1rem; }
 .qr svg { width: 100%; height: auto; display: block; }
 `;
 
 export function renderHome(origin: string): string {
   return layout(
-    "Signal MCP",
+    "Signal & WhatsApp MCP",
     `
-    <h1>Signal MCP</h1>
-    <p class="muted">A private remote MCP server for one linked Signal device. It sleeps between use and wakes on a schedule to keep that device alive.</p>
+    <h1>Signal &amp; WhatsApp MCP</h1>
+    <p class="muted">A private remote MCP server for one linked Signal device and one linked WhatsApp device. It sleeps between use and wakes on a schedule to keep both connections alive.</p>
     <div class="card">
       <h2>Connect</h2>
       <p>MCP endpoint</p>
       <p class="uri">${escapeHtml(`${origin}/mcp`)}</p>
-      <p><a href="/link">Link this server from Signal</a></p>
+      <p class="muted">Signal tools are prefixed <code>signal_</code>, WhatsApp tools are prefixed <code>whatsapp_</code>.</p>
+    </div>
+    <div class="card">
+      <h2>Signal</h2>
+      <p><a href="/link/signal">Link this server from Signal</a></p>
+    </div>
+    <div class="card">
+      <h2>WhatsApp</h2>
+      <p><a href="/link/whatsapp">Link this server from WhatsApp</a></p>
+    </div>
+    `,
+  );
+}
+
+export function renderLinkHub(
+  signal: SignalLinkStatus | null,
+  whatsapp: WhatsAppLinkStatus | null,
+): string {
+  const signalState = signal
+    ? signal.linked
+      ? `Linked${signal.account ? ` as ${escapeHtml(signal.account)}` : ""}.`
+      : signal.linkPhase === "pending"
+        ? "Linking in progress."
+        : "Not linked."
+    : "Status unavailable.";
+  const whatsappState = whatsapp
+    ? whatsapp.linked
+      ? `Linked${whatsapp.accountName || whatsapp.phone ? ` as ${escapeHtml(whatsapp.accountName || whatsapp.phone || "")}` : ""}.`
+      : whatsapp.linkPhase === "pending"
+        ? "Linking in progress."
+        : "Not linked."
+    : "Status unavailable.";
+  return layout(
+    "Link a service",
+    `
+    <h1>Link a service</h1>
+    <p class="muted">Each service links separately. Linking one does not touch the other.</p>
+    <div class="card">
+      <h2>Signal</h2>
+      <p class="muted">${signalState}</p>
+      <p><a href="/link/signal">Open the Signal link page</a></p>
+    </div>
+    <div class="card">
+      <h2>WhatsApp</h2>
+      <p class="muted">${whatsappState}</p>
+      <p><a href="/link/whatsapp">Open the WhatsApp link page</a></p>
     </div>
     `,
   );
@@ -55,21 +102,21 @@ export function renderLogin(error: string | null, action: string): string {
   );
 }
 
-export function renderLinkPage(status: LinkStatus): string {
+export function renderSignalLinkPage(status: SignalLinkStatus, base: string): string {
   const qr = status.deviceLinkUri ? qrMarkup(status.deviceLinkUri) : "";
   const pending = status.linkPhase === "pending" && !status.linked;
   return layout(
     "Link Signal",
     `
-    <h1>Link a device</h1>
-    <p class="muted">On your phone, open Signal, then Settings, then Linked devices, then scan this code. Keep this page open until it says the device is linked.</p>
+    <h1>Link a Signal device</h1>
+    <p class="muted">On your phone, open Signal, then Settings, then Linked devices, then scan this code. Keep this page open until it says the device is linked. <a href="/link">Back to both services.</a></p>
     ${status.stateWarning ? `<p class="error">${escapeHtml(status.stateWarning)}</p>` : ""}
     ${status.lastError && !status.linked ? `<p class="error">${escapeHtml(status.lastError)}</p>` : ""}
     <div class="card">
       ${
         status.linked
           ? `<h2>Linked</h2><p>This server is linked${status.account ? ` as ${escapeHtml(status.account)}` : ""}. The schedule keeps the device from going idle.</p>`
-          : `<form method="post" action="/link/start"><button type="submit">${pending ? "Start again" : "Start linking"}</button></form>`
+          : `<form method="post" action="${escapeHtml(`${base}/start`)}"><button type="submit">${pending ? "Start again" : "Start linking"}</button></form>`
       }
       ${
         qr
@@ -77,8 +124,42 @@ export function renderLinkPage(status: LinkStatus): string {
           : `<p id="status" class="muted">${status.linked ? "You can close this page." : "No code yet."}</p>`
       }
     </div>
-    ${pending ? POLL_SCRIPT : ""}
+    ${pending ? signalPollScript(base) : ""}
     `,
+    "#9a3412",
+  );
+}
+
+export function renderWhatsappLinkPage(status: WhatsAppLinkStatus, base: string): string {
+  const qr = status.qr ? qrMarkup(status.qr) : "";
+  const pending = status.linkPhase === "pending" && !status.linked;
+  const code = status.pairingCode;
+  return layout(
+    "Link WhatsApp",
+    `
+    <h1>Link a WhatsApp device</h1>
+    <p class="muted">On your phone, open WhatsApp, then Settings, then Linked devices. This uses one of the four device slots. Keep this page open until it says the device is linked. <a href="/link">Back to both services.</a></p>
+    ${status.lastError && !status.linked ? `<p class="error">${escapeHtml(status.lastError)}</p>` : ""}
+    <div class="card" data-poll="${pending ? "1" : "0"}" data-qr="${escapeHtml(status.qr ?? "")}" data-code="${escapeHtml(code ?? "")}">
+      ${
+        status.linked
+          ? `<h2>Linked</h2><p>This server is linked${status.accountName || status.phone ? ` as ${escapeHtml(status.accountName || status.phone || "")}` : ""}. The schedule checks in so WhatsApp keeps the device.</p>`
+          : pending
+            ? `<h2>Waiting for the phone</h2>`
+            : `<form method="post" action="${escapeHtml(`${base}/start`)}">
+              <label for="phone">Phone number, optional</label>
+              <input id="phone" name="phone" inputmode="tel" autocomplete="tel" placeholder="Country code and number, for a pairing code">
+              <p class="muted">Leave this blank to scan a QR code. Fill it in before starting if you want a pairing code instead.</p>
+              <div class="row"><button type="submit">Start linking</button></div>
+            </form>`
+      }
+      ${qr ? `<div class="qr">${qr}</div><p id="status" class="muted">Scan this from Linked devices.</p>` : ""}
+      ${code ? `<p class="muted">Or, on the phone, choose Link with phone number and enter</p><p class="code">${escapeHtml(code)}</p>` : ""}
+      ${!qr && !code ? `<p id="status" class="muted">${status.linked ? "You can close this page." : "No code yet."}</p>` : ""}
+    </div>
+    ${pending ? `<noscript><meta http-equiv="refresh" content="3"></noscript>${whatsappPollScript(base)}` : ""}
+    `,
+    "#146c43",
   );
 }
 
@@ -101,7 +182,7 @@ export function renderConsent(view: ConsentView, action: string): string {
     "Allow access",
     `
     <h1>Allow access</h1>
-    <p class="muted">This app will be able to read and, if you grant it, send Signal messages as you.</p>
+    <p class="muted">This app will be able to read and, if you grant it, send your Signal and WhatsApp messages as you.</p>
     <form class="card" method="post" action="${escapeHtml(action)}">
       <input type="hidden" name="stage" value="consent">
       <input type="hidden" name="handle" value="${escapeHtml(view.handle)}">
@@ -143,10 +224,12 @@ export function htmlResponse(body: string, status = 200, extra?: Headers): Respo
   headers.set("cache-control", "no-store");
   headers.set("x-content-type-options", "nosniff");
   headers.set("referrer-policy", "no-referrer");
+  headers.set("x-robots-tag", "noindex");
   return new Response(body, { status, headers });
 }
 
-function layout(title: string, body: string): string {
+function layout(title: string, body: string, accent?: string): string {
+  const style = accent ? ` style="--accent: ${accent}"` : "";
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -156,7 +239,7 @@ function layout(title: string, body: string): string {
 <title>${escapeHtml(title)}</title>
 <style>${CSS}</style>
 </head>
-<body><main>${body}</main></body>
+<body${style}><main>${body}</main></body>
 </html>`;
 }
 
@@ -183,10 +266,11 @@ function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
-const POLL_SCRIPT = `<script>
+function signalPollScript(base: string): string {
+  return `<script>
 async function poll() {
   const status = document.querySelector("#status");
-  const response = await fetch("/link/status", { headers: { accept: "application/json" } });
+  const response = await fetch("${base}/status", { headers: { accept: "application/json" } });
   if (!response.ok) {
     status.textContent = "Could not refresh status. Keep this page open and it will try again.";
     window.setTimeout(poll, 3000);
@@ -207,3 +291,33 @@ async function poll() {
 }
 poll();
 </script>`;
+}
+
+function whatsappPollScript(base: string): string {
+  return `<script>
+async function poll() {
+  const root = document.querySelector("[data-poll]");
+  const status = document.querySelector("#status");
+  const currentQr = root ? root.getAttribute("data-qr") || "" : "";
+  const currentCode = root ? root.getAttribute("data-code") || "" : "";
+  const response = await fetch("${base}/status", { headers: { accept: "application/json" } });
+  if (!response.ok) {
+    if (status) status.textContent = "Could not refresh status. This page will try again.";
+    window.setTimeout(poll, 3000);
+    return;
+  }
+  const data = await response.json();
+  if (data.linked || data.linkPhase === "error") {
+    location.reload();
+    return;
+  }
+  const nextQr = data.qr || "";
+  const nextCode = data.pairingCode || "";
+  if (nextQr !== currentQr || nextCode !== currentCode) {
+    if (nextQr || nextCode) location.reload();
+  }
+  window.setTimeout(poll, 2000);
+}
+poll();
+</script>`;
+}
