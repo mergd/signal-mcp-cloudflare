@@ -104,7 +104,7 @@ You need a Cloudflare account on the Workers Paid plan, Node 20 or newer, and Do
    npx wrangler login
    ```
 
-2. Set `PUBLIC_BASE_URL` in `wrangler.jsonc` to the exact origin clients will use, such as `https://signal-mcp.<account>.workers.dev`. No path, no trailing slash. OAuth metadata is derived from it.
+2. Set `PUBLIC_BASE_URL` in `wrangler.jsonc` to the exact origin clients will use, such as `https://signal-mcp.<account>.workers.dev` or a custom domain in `routes`. No path, no trailing slash. OAuth metadata is derived from it.
 
 3. Create the R2 bucket for Signal keys. The KV namespace binding `OAUTH_KV` holds only OAuth grants. If you remove its `id`, the first deploy provisions one.
 

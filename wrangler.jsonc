@@ -2,6 +2,7 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "signal-mcp",
   "main": "src/index.ts",
+  "routes": [{ "pattern": "msg.fldr.zip", "custom_domain": true }],
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "upload_source_maps": true,
@@ -28,7 +29,7 @@
   },
   // Set this to the exact origin clients use before deploying.
   "vars": {
-    "PUBLIC_BASE_URL": "https://signal-mcp.fldr.workers.dev",
+    "PUBLIC_BASE_URL": "https://msg.fldr.zip",
     "DEVICE_NAME": "Relay",
     "RECEIVE_INTERVAL_MINUTES": "30",
     "CONTAINER_IDLE_SECONDS": "90",
