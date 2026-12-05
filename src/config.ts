@@ -1,3 +1,4 @@
+export const APP_NAME = "Relay";
 export const OWNER_ACCOUNT = "primary";
 export const ACCOUNT_PREFIX = "mcp-account:";
 export const SEND_LIMIT = 20;

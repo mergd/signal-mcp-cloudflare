@@ -10,7 +10,9 @@ import {
   renderMessage,
   renderSignalLinkPage,
   renderWhatsappLinkPage,
+  STYLESHEET_PATH,
 } from "./pages";
+import stylesheet from "../generated/fldr-ui.css";
 import { handleLogin, loginRedirect } from "./login";
 import { cleanPhone } from "./whatsapp/config";
 import type { LinkStatus as WhatsAppLinkStatus } from "./whatsapp/types";
@@ -18,6 +20,11 @@ import type { LinkStatus as WhatsAppLinkStatus } from "./whatsapp/types";
 export async function handleDefault(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   if (request.method === "GET" && url.pathname === "/") return htmlResponse(renderHome(publicOrigin(env)));
+  if (request.method === "GET" && url.pathname === STYLESHEET_PATH) {
+    return new Response(stylesheet, {
+      headers: { "content-type": "text/css; charset=utf-8", "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" },
+    });
+  }
   if (request.method === "GET" && url.pathname === "/health") {
     return Response.json({ ok: true, services: ["signal", "whatsapp"] }, { headers: { "cache-control": "no-store" } });
   }

@@ -43,8 +43,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Health check
         run: |
-          for i in 1 2 3 4 5 6; do
-            if curl -fsS https://signal-mcp.fldr.workers.dev/health; then exit 0; fi
+          for i in $(seq 1 18); do
+            if curl -fsS https://msg.fldr.zip/health; then exit 0; fi
             sleep 10
           done
           exit 1

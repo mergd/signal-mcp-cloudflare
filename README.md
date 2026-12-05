@@ -1,6 +1,6 @@
-# Signal & WhatsApp MCP
+# Relay
 
-A self-hosted remote [MCP](https://modelcontextprotocol.io) server for Signal and WhatsApp, deployed as a single Cloudflare Worker with one `/mcp` endpoint. People sign in with an emailed magic link, link their own phones, and connect their MCP clients over OAuth. Each email gets its own Signal and WhatsApp Durable Objects, so accounts never share state.
+Relay is a self-hosted remote [MCP](https://modelcontextprotocol.io) server for Signal and WhatsApp, deployed as a single Cloudflare Worker with one `/mcp` endpoint. People sign in with an emailed magic link, link their own phones, and connect their MCP clients over OAuth. Each email gets its own Signal and WhatsApp Durable Objects, so accounts never share state.
 
 - **Signal** runs [signal-cli](https://github.com/AsamK/signal-cli) in a container that sleeps when idle, wakes for tool calls and a schedule, and stores its keys encrypted in R2.
 - **WhatsApp** runs [Baileys](https://github.com/WhiskeySockets/Baileys) inside a Durable Object: connect, drain, disconnect, hibernate. No container.
@@ -104,7 +104,7 @@ You need a Cloudflare account on the Workers Paid plan, Node 20 or newer, and Do
    npx wrangler login
    ```
 
-2. Set `PUBLIC_BASE_URL` in `wrangler.jsonc` to the exact origin clients will use, such as `https://signal-mcp.<account>.workers.dev`. No path, no trailing slash. OAuth metadata is derived from it.
+2. Set `PUBLIC_BASE_URL` in `wrangler.jsonc` to the exact origin clients will use, such as `https://signal-mcp.<account>.workers.dev` or a custom domain in `routes`. No path, no trailing slash. OAuth metadata is derived from it.
 
 3. Create the R2 bucket for Signal keys. The KV namespace binding `OAUTH_KV` holds only OAuth grants. If you remove its `id`, the first deploy provisions one.
 
@@ -127,7 +127,7 @@ You need a Cloudflare account on the Workers Paid plan, Node 20 or newer, and Do
 
 5. Optional settings in `wrangler.jsonc`:
 
-   - `DEVICE_NAME`, shown on both phones (default `signal-mcp`)
+   - `DEVICE_NAME`, shown on both phones (default `Relay`)
    - `RECEIVE_INTERVAL_MINUTES`. Signal clamps it to 15 to 60 (default 30). WhatsApp clamps it to 15 to 1440.
    - `CONTAINER_IDLE_SECONDS` for Signal (default 90)
    - `SESSION_MODE` for WhatsApp, `on_demand` or `always_on`
@@ -271,5 +271,7 @@ npx wrangler dev
 GitHub Actions (`.github/workflows/deploy.yml`) typechecks and dry-runs every pull request, and runs `wrangler deploy` on every push to `main`, then checks `/health`. It needs the repository secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts, KV, R2 read, Containers, and Email Sending read) and `CLOUDFLARE_ACCOUNT_ID`. The Worker secrets `MCP_AUTH_TOKEN` and `STATE_ENCRYPTION_KEY` stay on Cloudflare and are not touched by deploys.
 
 `npm run typecheck` generates `worker-configuration.d.ts` and runs `tsc --noEmit`. That file is gitignored. Bindings are not hand-written.
+
+Pages are server-rendered React using [@fldr/ui](https://ui.fldr.zip) components. Wrangler's build step copies the kit's precompiled stylesheet into `generated/`, and the Worker serves it at `/ui.css`. The link pages poll with small inline scripts, so nothing is hydrated.
 
 Baileys 6.7.24 is pinned on purpose, and Wrangler aliases `ws`, `pino`, and `child_process` to shims in `src/whatsapp/shims/`. See [SHIMS.md](SHIMS.md).
