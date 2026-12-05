@@ -5,6 +5,12 @@
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "upload_source_maps": true,
+  // Copies the @fldr/ui stylesheet so it can be imported as text and served at /ui.css.
+  "build": {
+    "command": "mkdir -p generated && cp node_modules/@fldr/ui/dist/styles/kumo-standalone.css generated/fldr-ui.css",
+    "watch_dir": "src"
+  },
+  "rules": [{ "type": "Text", "globs": ["**/*.css"], "fallthrough": true }],
   // Baileys crypto on a first history sync can exceed the 30s default.
   "limits": {
     "cpu_ms": 300000
@@ -23,7 +29,7 @@
   // Set this to the exact origin clients use before deploying.
   "vars": {
     "PUBLIC_BASE_URL": "https://signal-mcp.fldr.workers.dev",
-    "DEVICE_NAME": "signal-mcp",
+    "DEVICE_NAME": "Relay",
     "RECEIVE_INTERVAL_MINUTES": "30",
     "CONTAINER_IDLE_SECONDS": "90",
     "SESSION_MODE": "on_demand",
@@ -34,12 +40,12 @@
     // ALLOWED_EMAILS takes addresses, "@domain.com", or "*" for anyone.
     "OWNER_EMAIL": "william.y.xuan@gmail.com",
     "ALLOWED_EMAILS": "",
-    "EMAIL_FROM": "signal-mcp@mail.fldr.zip"
+    "EMAIL_FROM": "relay@mail.fldr.zip"
   },
   "send_email": [
     {
       "name": "EMAIL",
-      "allowed_sender_addresses": ["signal-mcp@mail.fldr.zip"]
+      "allowed_sender_addresses": ["relay@mail.fldr.zip"]
     }
   ],
   "secrets": {

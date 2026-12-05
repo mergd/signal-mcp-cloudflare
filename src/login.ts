@@ -7,7 +7,7 @@ import {
   randomToken,
   sessionCookie,
 } from "./auth";
-import { ACCOUNT_PREFIX, OWNER_ACCOUNT, publicOrigin } from "./config";
+import { ACCOUNT_PREFIX, APP_NAME, OWNER_ACCOUNT, publicOrigin } from "./config";
 import { safeError } from "./errors";
 import { htmlResponse, renderCheckEmail, renderLogin, renderMessage, renderVerify } from "./pages";
 
@@ -92,8 +92,8 @@ async function sendMagicLink(email: string, next: string, env: Env): Promise<voi
   const link = `${publicOrigin(env)}/login/verify?token=${encodeURIComponent(token)}`;
   await env.EMAIL.send({
     to: email,
-    from: { email: env.EMAIL_FROM, name: "Signal & WhatsApp MCP" },
-    subject: "Sign in to Signal & WhatsApp MCP",
+    from: { email: env.EMAIL_FROM, name: APP_NAME },
+    subject: `Sign in to ${APP_NAME}`,
     text: `Open this link to sign in. It works once and expires in 15 minutes.\n\n${link}\n\nIf you did not ask for this, ignore this email.`,
     html: `<p>Open this link to sign in. It works once and expires in 15 minutes.</p><p><a href="${link}">Sign in</a></p><p>If you did not ask for this, ignore this email.</p>`,
   });
